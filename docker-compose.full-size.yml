@@ -1,0 +1,99 @@
+---
+# vLLM Multi-Model Setup - FULL SIZE VARIANT
+# Hardware: NVIDIA GB10 with 121.69 GB VRAM
+# Total usage: ~105-115GB (tight but workable)
+# Use this for maximum model quality at cost of less KV cache headroom
+
+services:
+  vllm-gpt-oss:
+    image: nvcr.io/nvidia/vllm:26.04-py3
+    container_name: vllm-gpt-oss
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    
+    ports:
+      - "8000:8000"
+    
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+    
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - HF_HOME=/root/.cache/huggingface
+    
+    command: >
+      vllm serve openai/gpt-oss-120b
+      --port 8000
+      --host 0.0.0.0
+      --gpu-memory-utilization 0.50
+      --max-model-len 131072
+      --trust-remote-code
+      --served-model-name openai/gpt-oss-120b
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  vllm-qwen:
+    image: nvcr.io/nvidia/vllm:26.04-py3
+    container_name: vllm-qwen
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    
+    ports:
+      - "8001:8000"
+    
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+    
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - HF_HOME=/root/.cache/huggingface
+    
+    # Full-size Qwen 3.6-27B (no quantization)
+    command: >
+      vllm serve Qwen/Qwen3.6-27B
+      --port 8000
+      --host 0.0.0.0
+      --gpu-memory-utilization 0.35
+      --max-model-len 131072
+      --reasoning-parser qwen3
+      --trust-remote-code
+      --served-model-name Qwen/Qwen3.6-27B
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+    
+    depends_on:
+      vllm-gpt-oss:
+        condition: service_healthy
+
+volumes:
+  huggingface-cache:
+    driver: local
+
+networks:
+  default:
+    name: vllm-network
+...

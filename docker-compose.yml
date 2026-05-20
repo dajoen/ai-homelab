@@ -1,0 +1,98 @@
+---
+# vLLM Multi-Model Setup
+# Hardware: NVIDIA GB10 with 121.69 GB VRAM
+# Total usage: ~85-90GB, leaves ~30-35GB for KV cache
+
+services:
+  vllm-gpt-oss:
+    image: nvcr.io/nvidia/vllm:26.04-py3
+    container_name: vllm-gpt-oss
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    
+    ports:
+      - "8000:8000"
+    
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+    
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - HF_HOME=/root/.cache/huggingface
+    
+    command: >
+      vllm serve openai/gpt-oss-120b
+      --port 8000
+      --host 0.0.0.0
+      --gpu-memory-utilization 0.55
+      --max-model-len 131072
+      --trust-remote-code
+      --served-model-name openai/gpt-oss-120b
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+
+  vllm-qwen:
+    image: nvcr.io/nvidia/vllm:26.04-py3
+    container_name: vllm-qwen
+    restart: unless-stopped
+    
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    
+    ports:
+      - "8001:8000"
+    
+    volumes:
+      - huggingface-cache:/root/.cache/huggingface
+    
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - HF_HOME=/root/.cache/huggingface
+    
+    command: >
+      vllm serve Qwen/Qwen3.6-27B-AWQ
+      --port 8000
+      --host 0.0.0.0
+      --quantization awq
+      --gpu-memory-utilization 0.15
+      --max-model-len 262144
+      --reasoning-parser qwen3
+      --trust-remote-code
+      --served-model-name Qwen/Qwen3.6-27B-AWQ
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+    
+    depends_on:
+      vllm-gpt-oss:
+        condition: service_healthy
+
+volumes:
+  huggingface-cache:
+    driver: local
+
+networks:
+  default:
+    name: vllm-network
+...
